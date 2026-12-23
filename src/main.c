@@ -7,7 +7,7 @@
 #include <locale.h>
 
 static HGLOBAL printer_mode, printer_names;
-static int after_load;
+static int after_load, after_side, after_pass = -1;
 static struct {
     int first, count;
     Path base[MAX_PASSES];
@@ -15,6 +15,54 @@ static struct {
 
 static void host_set_after_load(int cmd) {
     after_load = cmd;
+}
+static void host_open_for_side(int target_cmd, int side, int pass) {
+    side = clamp(side, 0, 2);
+    if (app.loaded && app.side == side) {
+        geometry_side(&R, side);
+        app.pending_pass = pass;
+        if (pass >= 0 && pass < R.passes) {
+            V.active = pass;
+            V.view = pass + 1;
+        } else {
+            V.view = 0;
+        }
+        switch (target_cmd) {
+            case 32944:
+            case 32913:
+                app.live = app.auto_run = false;
+                open_dialog(111, target_cmd);
+                break;
+            case 32797:
+            case 32918:
+                open_dialog(147, target_cmd);
+                break;
+            case 32945:
+            case 32917:
+                open_dialog(154, target_cmd);
+                break;
+            case 32874:
+            case 33004:
+                open_dialog(180, target_cmd);
+                break;
+            case 32818:
+                open_dialog(175, target_cmd);
+                break;
+            case 33018:
+                open_dialog(372, target_cmd);
+                break;
+            case 33022:
+                open_dialog(180, target_cmd);
+                break;
+            default:
+                break;
+        }
+    } else {
+        after_load = target_cmd;
+        after_side = side;
+        after_pass = pass;
+        start_job(side, 0);
+    }
 }
 static void host_refresh(void) {
     app.dirty = true;
@@ -353,9 +401,14 @@ static void host_finish_job(void) {
     app.next_run = SDL_GetTicks64() + 1200;
     dialog_refresh();
     if (after_load) {
-        int next = after_load;
+        int next = after_load, sd = after_side, ps = after_pass;
         after_load = 0;
-        command(next);
+        after_pass = -1;
+        if (next == 32944 || next == 32913 || next == 32797 || next == 32918 || next == 32945 ||
+            next == 32917 || next == 32874 || next == 33004 || next == 32818 || next == 33018 || next == 33022)
+            host_open_for_side(next, next == 33022 ? app.side : sd, ps);
+        else
+            command(next);
     }
 }
 static void print_view(bool setup) {
@@ -475,14 +528,32 @@ static void host_command(int id) {
     }
     Path path = {0};
     Image *im = app.img + V.active;
-    if (id == 32874 || id == 33004 || id == 33022) {
+    if (id == 32944 || id == 32913 || id == 32797 || id == 32918 || id == 32945 || id == 32917) {
+        if (!R.opened) {
+            status(L"Open a model first.  Ctrl+O");
+            return;
+        }
+        open_dialog(192, id);
+        return;
+    }
+    if (id == 32874 || id == 33004 || id == 32818 || id == 33018) {
+        if (!R.opened) {
+            status(L"Open a model first.  Ctrl+O");
+            return;
+        }
+        open_dialog(227, id);
+        return;
+    }
+    if (id == 33022) {
         if (!R.opened) {
             status(L"Open a model first.  Ctrl+O");
             return;
         }
         if (!app.loaded) {
-            status(L"Load images for Identical Point (IP) calibration.");
-            open_dialog(227, id);
+            after_load = 33022;
+            after_side = app.side;
+            after_pass = -1;
+            start_job(app.side, 0);
             return;
         }
         open_dialog(180, id);
@@ -1098,10 +1169,12 @@ static void aoi_host_register_app(void) {
     h->import_files = host_import_files;
     h->ui_rebuild_fonts = host_ui_rebuild_fonts;
     h->set_after_load = host_set_after_load;
+    h->open_for_side = host_open_for_side;
 }
 static bool initialize(HINSTANCE instance) {
     app.instance = instance;
     app.station = 1;
+    app.pending_pass = -1;
     app.ko = true;
     app.editing = app.selected = -1;
     COPY(app.role, L"Operator");

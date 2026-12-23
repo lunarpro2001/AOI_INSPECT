@@ -130,6 +130,10 @@ void aoi_set_after_load(int cmd) {
     if (g_host.set_after_load)
         g_host.set_after_load(cmd);
 }
+void aoi_open_for_side(int target_cmd, int side, int pass) {
+    if (g_host.open_for_side)
+        g_host.open_for_side(target_cmd, side, pass);
+}
 
 void dialog_refresh(void) {
     if (g_host.dialog_refresh)

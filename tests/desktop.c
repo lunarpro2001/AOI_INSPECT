@@ -142,6 +142,18 @@ int wmain(int argc, wchar_t **argv) {
     for (int i = 0; i < 60; i++) {
         Sleep(75);
         CHECK(send_message(main, WM_COMMAND, 32913, 0));
+        needle = L"(ID 192)";
+        found = NULL;
+        EnumDesktopWindows(desk, match, 0);
+        if (found)
+            break;
+    }
+    HWND sel_img = found;
+    CHECK(sel_img);
+    CHECK(send_message(GetDlgItem(sel_img, 1), BM_CLICK, 0, 0));
+    found = NULL;
+    for (int i = 0; i < 60; i++) {
+        Sleep(75);
         needle = L"(ID 111)";
         found = NULL;
         EnumDesktopWindows(desk, match, 0);

@@ -150,6 +150,10 @@ static int core_test(void) {
     command(32955);
     fprintf(logfile, "Teach and dynamic panels\n");
     command(32913);
+    d = find_dialog(192);
+    REQUIRE(d);
+    click(d, 1);
+    finish_job();
     d = find_dialog(111);
     REQUIRE(d);
     REQUIRE(SendDlgItemMessageW(d->hwnd, 1020, CB_GETCOUNT, 0, 0) == 20);
@@ -450,6 +454,10 @@ static int core_test(void) {
     REQUIRE(!app.results.valid && app.selected == -1 && !app.results.n);
     close_dialogs();
     command(32913);
+    d = find_dialog(192);
+    REQUIRE(d);
+    click(d, 1);
+    finish_job();
     d = find_dialog(111);
     REQUIRE(d);
     select_mode(d, 5);
@@ -497,6 +505,28 @@ static int core_test(void) {
     REQUIRE(recipe_load(&copy, file, -1, 1, 0, 0));
     REQUIRE(number(&copy, 5400, 24, -1) == 844 && number(&copy, 5410, 21, -1) == 525);
     recipe_free(&copy);
+    close_dialogs();
+    // Verify per-side pre-selection dialogs & independent Pad/PSR IP data
+    command(32797);
+    REQUIRE(find_dialog(192) != NULL);
+    close_dialogs();
+    command(32945);
+    REQUIRE(find_dialog(192) != NULL);
+    close_dialogs();
+    command(32818);
+    REQUIRE(find_dialog(227) != NULL);
+    close_dialogs();
+    command(32874);
+    d = find_dialog(227);
+    REQUIRE(d);
+    radio(d, 1341); // PSR
+    int pad_ip_before = R.ipd_side[0][3];
+    click(d, 1);
+    finish_job();
+    d = find_dialog(180);
+    REQUIRE(d && d->side == 1);
+    R.ipd_side[1][3] = 7777;
+    REQUIRE(R.ipd_side[0][3] == pad_ip_before);
     close_dialogs();
     d = open_dialog(262, 0);
     REQUIRE(d);

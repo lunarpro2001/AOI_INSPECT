@@ -153,14 +153,16 @@ void ip_sync_fields(Dialog *d) {
     double ncc = patch_ncc(app.img + p0, ax, ay, app.img + p1, bx, by, 32, &mae);
     d->ip_ncc = ncc;
     wchar_t buf[320];
-    fmt(buf, L"Global .ipd:\r\n  Pass %d R: (%d, %d)\r\n  Pass %d L: (%d, %d)", p0, ga, ay, p1, gb, by);
+    Str side_tag = d->side == 3 ? L"CAM" : side_names[clamp(d->side, 0, 2)];
+    int pref_idx = clamp(d->side, 0, 2);
+    fmt(buf, L"Global %ls .ipd:\r\n  Pass %d R: (%d, %d)\r\n  Pass %d L: (%d, %d)", side_tag, p0, ga, ay, p1, gb, by);
     SetDlgItemTextW(d->hwnd, ID_IP_GLOBAL, buf);
     fmt(buf, L"Step ΔX = %d px   ΔY = %+d px\r\nOverlap = %d px\r\nNCC = %.3f    MAE = %.2f", dx, dy, overlap,
         ncc, mae < 0 ? 0.0 : mae);
     SetDlgItemTextW(d->hwnd, ID_IP_METRICS, buf);
-    fmt(buf, L"Image %d (Right Edge) — %ls-%d", p0, prefix[app.side], p0);
+    fmt(buf, L"Image %d (Right Edge) — %ls-%d", p0, prefix[pref_idx], p0);
     SetDlgItemTextW(d->hwnd, ID_IP_GRP_A, buf);
-    fmt(buf, L"Image %d (Left Edge) — %ls-%d", p1, prefix[app.side], p1);
+    fmt(buf, L"Image %d (Left Edge) — %ls-%d", p1, prefix[pref_idx], p1);
     SetDlgItemTextW(d->hwnd, ID_IP_GRP_B, buf);
     HWND loupe = GetDlgItem(d->hwnd, ID_IP_LOUPE);
     if (loupe)
@@ -236,7 +238,8 @@ static void ip_place_controls(Dialog *d) {
     ip_mv(hw, 2, x0 + bw2 + gap, d->h - bh - pad, cw - bw2 - gap, bh);
 }
 void ip_init(Dialog *d) {
-    memcpy(d->ip_work, R.ipd, sizeof(d->ip_work));
+    int sd = clamp(d->side, 0, 3);
+    memcpy(d->ip_work, R.ipd_side[sd], sizeof(d->ip_work));
     d->ip_pair = 0;
     view_reset(&d->view);
     d->view.active = 0;
@@ -251,8 +254,11 @@ void ip_init(Dialog *d) {
     widget(d, L"BUTTON", ID_IP_ZOOM_A, L"Focus A (4X)", WS_TABSTOP, 0, 0, 120, 24);
     widget(d, L"BUTTON", ID_IP_ZOOM_B, L"Focus B (4X)", WS_TABSTOP, 0, 0, 120, 24);
 
-    Str hdr = app.ko ? L"동일점(IP) 설정  —  Identical Point" : L"Identical Point Setting (IP)";
-    widget(d, L"STATIC", ID_IP_HDR, hdr, SS_LEFT, 0, 0, 200, 22);
+    Str side_tag = clamp(d->side, 0, 3) == 3 ? L"CAM" : side_names[clamp(d->side, 0, 2)];
+    wchar_t hdr_buf[128];
+    fmt(hdr_buf, app.ko ? L"동일점(IP) 설정 [%ls] — Identical Point" : L"Identical Point Setting [%ls]",
+        side_tag);
+    widget(d, L"STATIC", ID_IP_HDR, hdr_buf, SS_LEFT, 0, 0, 200, 22);
     widget(d, L"STATIC", ID_IP_SUB, L"Adjacent pass overlap calibration (.ipd, not network IP)", SS_LEFT, 0,
            0, 200, 20);
     HWND cb = widget(d, L"COMBOBOX", ID_IP_PAIR, L"", CBS_DROPDOWNLIST | WS_TABSTOP, 0, 0, 200, 160);
@@ -369,16 +375,21 @@ double ip_refine(Dialog *d) {
 bool ip_apply(Dialog *d) {
     if (!d || d->id != 180)
         return false;
+    int sd = clamp(d->side, 0, 3);
+    memcpy(R.ipd_side[sd], d->ip_work, sizeof(R.ipd_side[sd]));
+    R.ipset_side[sd] = 1;
     memcpy(R.ipd, d->ip_work, sizeof(R.ipd));
-    geometry(&R);
-    R.ipset = 1;
+    geometry_side(&R, sd);
+    if (sd == 0)
+        R.ipset = 1;
     R.dirty = true;
     inspection_changed();
     int cmd = d->command;
     Dialog *ts = find_dialog(272);
     if (ts)
         teach_status(ts);
-    status(L"VS IP Setting is completed.  Δ1 (%d, %d)", R.passes > 1 ? R.dx[1] : 0,
+    Str side_tag = sd == 3 ? L"CAM" : side_names[clamp(sd, 0, 2)];
+    status(L"VS IP Setting [%ls] is completed.  Δ1 (%d, %d)", side_tag, R.passes > 1 ? R.dx[1] : 0,
            R.passes > 1 ? R.dy[1] : 0);
     update_title();
     dialog_refresh();

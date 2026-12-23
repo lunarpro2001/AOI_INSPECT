@@ -177,6 +177,17 @@ bool config_io(Recipe *r, Str path, bool save, int section) {
         if (!section)
             fwprintf(f, L"SOURCE %d %d %d %d %d %ls\n", r->demo, r->machine, r->bot, r->ipset, r->converted,
                      r->images);
+        if (!section || section == 32771) {
+            fwprintf(f, L"SIDE_IPSET %d %d %d %d\n", r->ipset_side[0], r->ipset_side[1], r->ipset_side[2],
+                     r->ipset_side[3]);
+            for (int sd = 0; sd < 3; sd++) {
+                fwprintf(f, L"SIDE_ORIG %d %d %d %d %d\n", sd, r->origin_side[sd][0], r->origin_side[sd][1],
+                         r->origin_side[sd][2], r->origin_side[sd][3]);
+                fwprintf(f, L"SIDE_PITCH %d %d %d\n", sd, r->pitch_side[sd][0], r->pitch_side[sd][1]);
+                fwprintf(f, L"SIDE_UNIT %d %d %d %d %d\n", sd, r->unit_side[sd][0], r->unit_side[sd][1],
+                         r->unit_side[sd][2], r->unit_side[sd][3]);
+            }
+        }
         for (int i = 0; i < r->count; i++) {
             Value *v = &r->values[i];
             // External settings have their own files. Avoid reviving stale values
@@ -260,6 +271,36 @@ bool config_io(Recipe *r, Str path, bool save, int section) {
                     if (s[7 + off] && s[8 + off] == L':' && !wcsstr(s + 7 + off, L".."))
                         COPY(r->images, s + 7 + off);
                 }
+            } else if (!section && !wcsncmp(s, L"SIDE_IPSET ", 11)) {
+                int a0, a1, a2, a3;
+                if (swscanf(s + 11, L"%d%d%d%d", &a0, &a1, &a2, &a3) == 4) {
+                    r->ipset_side[0] = !!a0;
+                    r->ipset_side[1] = !!a1;
+                    r->ipset_side[2] = !!a2;
+                    r->ipset_side[3] = !!a3;
+                }
+            } else if (!section && !wcsncmp(s, L"SIDE_ORIG ", 10)) {
+                int sd, x0, y0, x1, y1;
+                if (swscanf(s + 10, L"%d%d%d%d%d", &sd, &x0, &y0, &x1, &y1) == 5 && sd >= 0 && sd < 3) {
+                    r->origin_side[sd][0] = x0;
+                    r->origin_side[sd][1] = y0;
+                    r->origin_side[sd][2] = x1;
+                    r->origin_side[sd][3] = y1;
+                }
+            } else if (!section && !wcsncmp(s, L"SIDE_PITCH ", 11)) {
+                int sd, pw, ph;
+                if (swscanf(s + 11, L"%d%d%d", &sd, &pw, &ph) == 3 && sd >= 0 && sd < 3) {
+                    r->pitch_side[sd][0] = pw;
+                    r->pitch_side[sd][1] = ph;
+                }
+            } else if (!section && !wcsncmp(s, L"SIDE_UNIT ", 10)) {
+                int sd, u0, u1, u2, u3;
+                if (swscanf(s + 10, L"%d%d%d%d%d", &sd, &u0, &u1, &u2, &u3) == 5 && sd >= 0 && sd < 3) {
+                    r->unit_side[sd][0] = u0;
+                    r->unit_side[sd][1] = u1;
+                    r->unit_side[sd][2] = u2;
+                    r->unit_side[sd][3] = u3;
+                }
             } else if (!section && !wcsncmp(s, L"X ", 2)) {
                 int ordinal, bank, flags;
                 Box box;
@@ -318,14 +359,26 @@ bool config_io(Recipe *r, Str path, bool save, int section) {
         return ok && MoveFileExW(tmp, path, MOVEFILE_REPLACE_EXISTING);
     return ok;
 }
-void geometry(Recipe *r) {
+static bool ipd_nonzero(const int ipd[48]) {
+    for (int i = 0; i < 48; i++)
+        if (ipd[i] != 0)
+            return true;
+    return false;
+}
+void geometry_side(Recipe *r, int side) {
     r->passes = clamp(r->sin[76], 1, 12);
     r->vw = r->vsd[21] + 1;
     r->vh = r->vsd[22] + 1;
+    int sd = (side >= 0 && side < 4) ? side : 0;
+    const int *ipd = ipd_nonzero(r->ipd_side[sd]) ? r->ipd_side[sd]
+                     : ipd_nonzero(r->ipd_side[0]) ? r->ipd_side[0]
+                                                   : r->ipd;
+    if (ipd != r->ipd)
+        memcpy(r->ipd, ipd, sizeof(r->ipd));
     int width = r->vw / r->passes;
     r->dx[0] = r->dy[0] = 0;
     for (int j = 1; j < r->passes; j++) {
-        int *q = r->ipd + 4 * j;
+        const int *q = r->ipd + 4 * j;
         int sx = (q[-2] - (j - 1) * width) - (q[0] - j * width), sy = q[1] - q[-1];
         int low = width >= 8192 ? 1024 : max_i(1, width / 8);
         if (q[-2] <= 0 || q[0] <= 0 || sx < low || sx > width) {
@@ -338,6 +391,9 @@ void geometry(Recipe *r) {
         r->dx[j] = r->dx[j - 1] + clamp(sx, -1000000, 1000000);
         r->dy[j] = r->dy[j - 1] + clamp(sy, -1000000, 1000000);
     }
+}
+void geometry(Recipe *r) {
+    geometry_side(r, clamp(app.side, 0, 2));
 }
 Str validate(const Recipe *r, int side) {
     const int *s = r->sin;
@@ -400,6 +456,19 @@ static void defaults(Recipe *r, int demo) {
         r->guide[2 * j] = 42;
         r->guide[2 * j + 1] = 982;
     }
+    for (int s = 0; s < 4; s++) {
+        memcpy(r->ipd_side[s], r->ipd, sizeof(r->ipd));
+        r->ipset_side[s] = 1;
+    }
+    for (int s = 0; s < 3; s++) {
+        r->origin_side[s][0] = r->sin[10];
+        r->origin_side[s][1] = r->sin[11];
+        r->origin_side[s][2] = r->sin[16];
+        r->origin_side[s][3] = r->sin[17];
+        r->pitch_side[s][0] = r->sin[5];
+        r->pitch_side[s][1] = r->sin[6];
+        memcpy(r->unit_side[s], r->unit, sizeof(r->unit));
+    }
     r->ipset = r->converted = 1;
 }
 static bool safe_name(Str name) {
@@ -448,18 +517,25 @@ bool recipe_load(Recipe *r, Str path, int demo, int machine, int bot, int optics
             *data = 0;
             fmt(r->images, L"%ls\\Image\\%ls", folder, data + 6);
         }
-        if (!fixed(r->source, L"sin", r->sin, 308, false) || !fixed(r->source, L"ipd", r->ipd, 192, true) ||
+        if (!fixed(r->source, L"sin", r->sin, 308, false) || !fixed(r->source, L"ipd", r->ipd_side[0], 192, true) ||
             !fixed(r->source, L"igd", r->guide, 96, true) || !fixed(r->source, L"Unitorg", r->unit, 32, true) ||
             !fixed(r->source, L"ThreadSetting", r->threads, 80, true))
             return false;
+        memcpy(r->ipd, r->ipd_side[0], sizeof(r->ipd));
+        for (int sd = 1; sd < 4; sd++) {
+            Path ipd_stem;
+            fmt(ipd_stem, L"%ls%d", r->source, sd);
+            fixed(ipd_stem, L"ipd", r->ipd_side[sd], 192, true);
+        }
         if (r->sin[76] < 1 || r->sin[76] > 12)
             return false;
         for (int j = 1; j <= 17; j++)
             if (r->sin[j] > 10000000 || r->sin[j] < -10000000)
                 return false;
-        for (int j = 0; j < 48; j++)
-            if (r->ipd[j] > 10000000 || r->ipd[j] < -10000000)
-                return false;
+        for (int sd = 0; sd < 4; sd++)
+            for (int j = 0; j < 48; j++)
+                if (r->ipd_side[sd][j] > 10000000 || r->ipd_side[sd][j] < -10000000)
+                    return false;
         r->vsd[21] = 8192 * r->sin[76] - 1;
         r->vsd[22] = 59999;
         if (!fixed(r->source, L"vsd", r->vsd, 256, true) || r->vsd[21] < 0 || r->vsd[21] >= 1000000 ||
@@ -471,7 +547,18 @@ bool recipe_load(Recipe *r, Str path, int demo, int machine, int bot, int optics
         r->gv[3] = clamp(g[0], 0, 255);
         r->gv[0] = clamp(g[1], 0, 255);
         r->gv[1] = clamp(g[2], 0, 255);
-        r->ipset = r->sin[76] == 1 || r->ipd[2] || r->sin[64] > 0;
+        for (int sd = 0; sd < 4; sd++)
+            r->ipset_side[sd] = r->sin[76] == 1 || r->ipd_side[sd][2] > 0 || r->ipd_side[sd][4] > 0;
+        r->ipset = r->ipset_side[0] || r->sin[64] > 0;
+        for (int sd = 0; sd < 3; sd++) {
+            r->origin_side[sd][0] = r->sin[10];
+            r->origin_side[sd][1] = r->sin[11];
+            r->origin_side[sd][2] = r->sin[16];
+            r->origin_side[sd][3] = r->sin[17];
+            r->pitch_side[sd][0] = r->sin[5];
+            r->pitch_side[sd][1] = r->sin[6];
+            memcpy(r->unit_side[sd], r->unit, sizeof(r->unit));
+        }
         if (r->ati_format) {
             static Str probe_exts[19] = {L"pos", L"Open_Tol", L"bump", L"prm_PSR", L"par", L"tol",
                                          L"tol_PSR", L"opt", L"Unitorg", L"igd", L"aic", L"ctt",
@@ -610,7 +697,18 @@ static bool write_core(Recipe *r, Str stem, int section) {
     } while (0)
     if (!section || section == 32771) {
         WRITE(L"sin", r->sin);
-        WRITE(L"ipd", r->ipd);
+        fmt(p, L"%ls.ipd", stem);
+        if (!write_bytes(p, ipd_nonzero(r->ipd_side[0]) ? r->ipd_side[0] : r->ipd, sizeof(r->ipd)))
+            return false;
+        for (int sd = 1; sd < 4; sd++) {
+            Path src_ipd;
+            fmt(src_ipd, L"%ls%d.ipd", r->source, sd);
+            if (r->ipset_side[sd] || ipd_nonzero(r->ipd_side[sd]) || (*r->source && exists(src_ipd))) {
+                fmt(p, L"%ls%d.ipd", stem, sd);
+                if (!write_bytes(p, r->ipd_side[sd], sizeof(r->ipd_side[sd])))
+                    return false;
+            }
+        }
         WRITE(L"vsd", r->vsd);
         WRITE(L"igd", r->guide);
         WRITE(L"Unitorg", r->unit);

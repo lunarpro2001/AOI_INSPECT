@@ -483,12 +483,49 @@ static bool invoke(const Request *r, wchar_t result[1600]) {
         return true;
     }
     if (!wcscmp(name, L"open_ip_setting")) {
-        command(32874);
+        int sd = r->side_named ? clamp(r->side, 0, 2) : clamp(app.side, 0, 2);
+        aoi_open_for_side(32874, sd, -1);
+        Dialog *ip = find_dialog(180);
+        if (!ip) {
+            swprintf(result, 1600, L"loading side=%d", sd);
+            return app.job != 0;
+        }
+        swprintf(result, 1600, L"dlg=180 side=%d ipset=%d y0=%d ncc=%.3f dx=%d dy=%d", ip->side,
+                 R.ipset_side[ip->side], R.ipd_side[ip->side][3], ip->ip_ncc,
+                 R.passes > 1 ? R.dx[1] : 0, R.passes > 1 ? R.dy[1] : 0);
+        return true;
+    }
+    if (!wcscmp(name, L"open_cmd")) {
+        if (r->cmd <= 0)
+            return false;
+        command(r->cmd);
+        int open_id = find_dialog(192) ? 192 : find_dialog(227) ? 227 : find_dialog(180) ? 180 : find_dialog(111) ? 111 : 0;
+        swprintf(result, 1600, L"cmd=%d opened=%d", r->cmd, open_id);
+        return true;
+    }
+    if (!wcscmp(name, L"dlg_click")) {
+        Dialog *d = find_dialog(r->dlg);
+        if (!d)
+            return false;
+        HWND ch = GetDlgItem(d->hwnd, r->control);
+        if (!ch)
+            return false;
+        SendMessageW(ch, BM_CLICK, 0, 0);
+        swprintf(result, 1600, L"clicked dlg=%d ctrl=%d busy=%d", r->dlg, r->control, app.job != 0);
+        return true;
+    }
+    if (!wcscmp(name, L"ip_info")) {
         Dialog *ip = find_dialog(180);
         if (!ip)
             return false;
-        swprintf(result, 1600, L"dlg=180 ipset=%d ncc=%.3f dx=%d dy=%d", R.ipset, ip->ip_ncc,
+        swprintf(result, 1600, L"side=%d y0=%d y1=%d ncc=%.3f dx=%d dy=%d", ip->side,
+                 R.ipd_side[ip->side][3], R.ipd_side[ip->side][5], ip->ip_ncc,
                  R.passes > 1 ? R.dx[1] : 0, R.passes > 1 ? R.dy[1] : 0);
+        return true;
+    }
+    if (!wcscmp(name, L"close_dlgs")) {
+        close_dialogs();
+        swprintf(result, 1600, L"closed");
         return true;
     }
     if (!wcscmp(name, L"refine_ip")) {

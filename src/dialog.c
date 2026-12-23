@@ -71,6 +71,10 @@ static int radio_group(Dialog *d, int id) {
                 if (sources[i] == id)
                     return 1;
             break;
+        case 192:
+            if (id == 1340 || id == 1341 || id == 2849)
+                return 1;
+            return 0;
         case 111:
             if (id >= 1159 && id <= 1162)
                 return 1;
@@ -451,6 +455,16 @@ static void init_controls(Dialog *d) {
             break;
         case 227:
             radio(d, app.side == 0 ? 1340 : app.side == 1 ? 1341 : 2849);
+            SetDlgItemTextW(h, 1340, R.bot ? L"Top side" : L"Pad side");
+            SetDlgItemTextW(h, 1341, R.bot ? L"Bot side" : L"PSR side");
+            break;
+        case 192:
+            for (int i = 0; i < 12; i++)
+                EnableWindow(GetDlgItem(h, sources[i]), i < R.passes);
+            radio(d, 2833);
+            radio(d, app.side == 0 ? 1340 : app.side == 1 ? 1341 : 2849);
+            SetDlgItemTextW(h, 1340, R.bot ? L"Top" : L"Pad");
+            SetDlgItemTextW(h, 1341, R.bot ? L"Bot" : L"PSR");
             break;
         case 292:
             for (int i = 0; i < 20; i++)
@@ -752,13 +766,29 @@ static bool on_ok(Dialog *d) {
         }
         return true;
     }
+    if (id == 192) {
+        int side = checked(d, 1341) ? 1 : checked(d, 2849) ? 2 : 0;
+        int pass = -1;
+        if (!checked(d, 2833)) {
+            for (int i = 0; i < 12; i++)
+                if (checked(d, sources[i])) {
+                    pass = i;
+                    break;
+                }
+        }
+        int cmd = d->command;
+        DestroyWindow(d->hwnd);
+        aoi_open_for_side(cmd ? cmd : 32944, side, pass);
+        return true;
+    }
     if (id == 227) {
         int side = checked(d, 1341) ? 1 : checked(d, 2849) ? 2 : 0;
         int cmd = d->command;
         DestroyWindow(d->hwnd);
-        if (cmd == 32874 || cmd == 33004 || cmd == 33022)
-            aoi_set_after_load(cmd);
-        start_job(side, 0);
+        if (cmd == 32874 || cmd == 33004 || cmd == 32818 || cmd == 33018)
+            aoi_open_for_side(cmd, side, -1);
+        else
+            start_job(side, 0);
         return true;
     }
     if (id == EXTENSIONS && !extension_apply(d))
@@ -1064,8 +1094,8 @@ static void clicked(Dialog *d, int id, int code, HWND child) {
     }
     if (dlg == EXTENSIONS)
         return;
-    if (dlg == 150 || dlg == 227 || dlg == 292 || dlg == 327 || dlg == 235 || dlg == 146 || dlg == 178 ||
-        dlg == 116 || dlg == OPTICS)
+    if (dlg == 150 || dlg == 192 || dlg == 227 || dlg == 292 || dlg == 327 || dlg == 235 || dlg == 146 ||
+        dlg == 178 || dlg == 116 || dlg == OPTICS)
         return;
     if (dlg == 331)
         return;
@@ -1444,6 +1474,10 @@ static Dialog *ui_open_dialog(int id, int cmd) {
             w = 282;
             h = 287;
             break;
+        case 192:
+            w = 340;
+            h = 340;
+            break;
         case 227:
             w = 380;
             h = 146;
@@ -1539,11 +1573,29 @@ static Dialog *ui_open_dialog(int id, int cmd) {
         fmt(caption, L"%ls  (ID %d)", title, id);
     else
         COPY(caption, title);
+    int dlg_side = (id == 180 && cmd == 33022) ? 3 : clamp(app.side, 0, 2);
+    Str sname = dlg_side == 3 ? L"CAM" : side_names[dlg_side];
     if (id == 111)
-        fmt(caption, L"Teach window — %ls%ls  (ID 111)", R.name, R.ati_format ? L".ati" : L".rcp");
+        fmt(caption, L"Teach window [%ls] — %ls%ls  (ID 111)", sname, R.name, R.ati_format ? L".ati" : L".rcp");
     else if (id == 180)
-        fmt(caption, L"동일점(IP) 설정 / Identical Point Setting — %ls%ls  (ID 180)", R.name,
+        fmt(caption, L"동일점(IP) 설정 [%ls] / Identical Point Setting — %ls%ls  (ID 180)", sname, R.name,
             R.ati_format ? L".ati" : L".rcp");
+    else if (id == 147 || id == 154 || id == 175 || id == 372)
+        fmt(caption, L"%ls [%ls]  (ID %d)", title, sname, id);
+    else if (id == 192) {
+        Str target = (cmd == 32797 || cmd == 32918) ? L"Unit pitch"
+                     : (cmd == 32945 || cmd == 32917) ? L"Strip position"
+                                                      : L"Teach image";
+        fmt(caption, L"Select image — %ls  (ID 192)", target);
+    } else if (id == 227) {
+        Str target = (cmd == 32874) ? L"IP Setting"
+                     : (cmd == 33004) ? L"IP Setting - Convert"
+                     : (cmd == 32818) ? L"Set Origin Point"
+                     : (cmd == 33018) ? L"Set Unit Origin"
+                                      : L"Load image";
+        fmt(caption, L"Select image side — %ls  (ID 227)", target);
+    }
+    d->side = dlg_side;
     d->hwnd = CreateWindowExW(ex_style, L"AOI.Native.Dialog", caption, style,
                               x, y, w, h, app.hwnd, NULL, app.instance, NULL);
     if (!d->hwnd) {

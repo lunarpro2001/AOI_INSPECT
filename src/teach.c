@@ -113,9 +113,10 @@ void teach_status(Dialog *d) {
         bool done[20] = {false};
         done[0] = R.opened && number(&R, marker_page(154, side), 0, 0) == 8;
         done[1] = R.opened && number(&R, marker_page(147, side), 0, R.sin[7]) == 6;
-        done[18] = R.ipset;
-        done[19] = R.opened && R.sin[10] >= 0 && R.sin[16] > R.sin[10] && R.sin[11] >= 0 && R.sin[17] <= R.vh &&
-                   R.sin[17] > R.sin[11] && R.sin[17] - R.sin[11] == R.sin[2];
+        done[18] = R.ipset_side[side];
+        done[19] = R.opened && R.origin_side[side][0] >= 0 && R.origin_side[side][2] > R.origin_side[side][0] &&
+                   R.origin_side[side][1] >= 0 && R.origin_side[side][3] <= R.vh &&
+                   R.origin_side[side][3] > R.origin_side[side][1];
         for (int i = 0; i < R.masks.n; i++) {
             Object *o = &R.masks.obj[i];
             if (o->removed || bank_side(o->bank) != side)
@@ -152,18 +153,15 @@ void teach_select(Dialog *d, int id) {
         for (int j = 0; j < 20; j++)
             if (columns[s][j] == id) {
                 if (j == 18) {
-                    command(32874);
-                    return;
-                }
-                if (!app.loaded || s != app.side) {
-                    status(L"Load %ls side first.", side_names[s]);
-                    Dialog *picker = open_dialog(227, 32796);
-                    if (picker)
-                        radio(picker, s == 0 ? 1340 : s == 1 ? 1341 : 2849);
+                    aoi_open_for_side(32874, s, -1);
                     return;
                 }
                 if (j == 0 || j == 1 || j == 19) {
-                    open_dialog(j == 0 ? 154 : j == 1 ? 147 : 175, 0);
+                    aoi_open_for_side(j == 0 ? 32945 : j == 1 ? 32797 : 32818, s, -1);
+                    return;
+                }
+                if (!app.loaded || s != app.side) {
+                    aoi_open_for_side(32944, s, -1);
                     return;
                 }
                 Dialog *t = open_dialog(111, 32944);
@@ -291,7 +289,13 @@ void teach_init(Dialog *d) {
         return;
     }
     d->view = V;
-    d->view.view = 0;
+    if (app.pending_pass >= 0 && app.pending_pass < R.passes) {
+        d->view.active = app.pending_pass;
+        d->view.view = app.pending_pass + 1;
+    } else {
+        d->view.view = 0;
+    }
+    app.pending_pass = -1;
     d->view.roi = (Box){0};
     d->view.modifying = -1;
     d->action = 0;
@@ -855,37 +859,60 @@ void commit_roi(Dialog *d) {
             }
             save_markers(d->id, p, b);
         }
+        int sd = clamp(d->side, 0, 2);
         if (d->id == 147) {
-            R.sin[5] = b.w;
-            R.sin[6] = b.h;
+            R.pitch_side[sd][0] = b.w;
+            R.pitch_side[sd][1] = b.h;
+            if (sd == 0) {
+                R.sin[5] = b.w;
+                R.sin[6] = b.h;
+            }
         }
         if (d->id == 154) {
-            R.sin[10] = x;
-            R.sin[11] = y - b.h;
-            R.sin[16] = x + b.w;
-            R.sin[17] = y;
-            R.sin[2] = b.h;
-            R.sin[8] = x;
-            R.sin[9] = y;
+            R.origin_side[sd][0] = x;
+            R.origin_side[sd][1] = y - b.h;
+            R.origin_side[sd][2] = x + b.w;
+            R.origin_side[sd][3] = y;
+            if (sd == 0) {
+                R.sin[10] = x;
+                R.sin[11] = y - b.h;
+                R.sin[16] = x + b.w;
+                R.sin[17] = y;
+                R.sin[2] = b.h;
+                R.sin[8] = x;
+                R.sin[9] = y;
+            }
         }
         if (d->id == 175) {
-            R.sin[10] = x;
-            R.sin[11] = y - b.h;
-            R.sin[16] = x + b.w;
-            R.sin[17] = y;
-            R.sin[2] = b.h;
+            R.origin_side[sd][0] = x;
+            R.origin_side[sd][1] = y - b.h;
+            R.origin_side[sd][2] = x + b.w;
+            R.origin_side[sd][3] = y;
+            if (sd == 0) {
+                R.sin[10] = x;
+                R.sin[11] = y - b.h;
+                R.sin[16] = x + b.w;
+                R.sin[17] = y;
+                R.sin[2] = b.h;
+            }
         }
         if (d->id == 372) {
-            R.unit[0] = x;
-            R.unit[1] = y;
-            R.unit[2] = x + b.w;
-            R.unit[3] = y - b.h;
+            R.unit_side[sd][0] = x;
+            R.unit_side[sd][1] = y;
+            R.unit_side[sd][2] = x + b.w;
+            R.unit_side[sd][3] = y - b.h;
+            if (sd == 0) {
+                R.unit[0] = x;
+                R.unit[1] = y;
+                R.unit[2] = x + b.w;
+                R.unit[3] = y - b.h;
+            }
         }
-        geometry(&R);
+        geometry_side(&R, sd);
         R.dirty = true;
         inspection_changed();
         DestroyWindow(d->hwnd);
-        status(L"Calibration updated in memory.");
+        status(L"Calibration [%ls] updated in memory.", side_names[sd]);
     }
     dialog_refresh();
     update_title();

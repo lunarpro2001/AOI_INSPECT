@@ -166,6 +166,11 @@ typedef struct {
 typedef struct {
     int machine, bot, optics, demo, passes, vw, vh;
     int sin[77], ipd[48], vsd[64], guide[24], unit[8], threads[20], dx[12], dy[12];
+    int ipd_side[4][48];
+    int ipset_side[4];
+    int origin_side[3][4];
+    int pitch_side[3][2];
+    int unit_side[3][8];
     int gv[5], upper, lower, ipset, converted;
     int priority[14];
     bool opened, dirty, ati_format;
@@ -313,6 +318,7 @@ typedef struct Dialog {
     int ip_pair;
     int ip_work[48];
     double ip_ncc;
+    int side;
     int dpi;
     double scale;
     struct Dialog *next;
@@ -335,7 +341,7 @@ typedef struct {
     Results results;
     Dialog *dialogs;
     int side, review_passes, rv_page, selected, hover, pressed, editing, edit_num, station, bot, preset,
-        toolbar_mode, toolbar_variant, dpi;
+        toolbar_mode, toolbar_variant, dpi, pending_pass;
     double ui_scale;
     int mousex, mousey;
     bool test, quit, dirty, loaded, ko, hide_hist, gray, edges, auto_run, live, edit_first, clip_view,
@@ -372,6 +378,7 @@ typedef struct AoiHost {
     bool (*import_files)(Str const *paths, int count, int first);
     void (*ui_rebuild_fonts)(void);
     void (*set_after_load)(int cmd);
+    void (*open_for_side)(int target_cmd, int side, int pass);
 
     void (*dialog_refresh)(void);
     Dialog *(*open_dialog)(int id, int cmd);
@@ -416,6 +423,8 @@ AOI_CORE_API int ui_px(int px);
 void aoi_ui_register_host(void);
 void aoi_io_register_host(void);
 void aoi_set_after_load(int cmd);
+void aoi_open_for_side(int target_cmd, int side, int pass);
+void geometry_side(Recipe *r, int side);
 void ui_rebuild_fonts(void);
 void status(Str format, ...);
 void refresh(void);
