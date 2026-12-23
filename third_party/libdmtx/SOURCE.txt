@@ -1,0 +1,6 @@
+libdmtx 0.7.8, upstream C sources and headers
+https://github.com/dmtx/libdmtx/tree/500d7af6106713610a0f8b2d96aefa81912b96bc
+Archive https://codeload.github.com/dmtx/libdmtx/tar.gz/500d7af6106713610a0f8b2d96aefa81912b96bc
+Archive SHA-256 affd2ec32b2da8a1cf8506ee35cf122d6750c85da25d11b08f74014ae858a156
+No downloaded executables. Compile the amalgamation dmtx.c as one static library.
+See LICENSE, AUTHORS, README and KNOWNBUG in this directory.
